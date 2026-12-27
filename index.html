@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Walk test</title>
+<style>
+:root{--ink:#f2f4f7;--dim:#aab4c2;--panel:rgba(16,20,28,.82);--go:#ffb02e}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#10141c;color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+canvas{position:fixed!important;inset:0;width:100vw!important;height:100dvh!important;touch-action:none}
+#hud{position:fixed;left:12px;right:12px;top:max(12px,env(safe-area-inset-top));padding:10px 14px;border-radius:12px;background:var(--panel);display:none;font-variant-numeric:tabular-nums}
+#state{font-weight:600}#nums{color:var(--dim);font-size:14px}
+#bar{position:fixed;left:12px;right:12px;bottom:max(16px,env(safe-area-inset-bottom));display:none;gap:10px}
+button{font:600 16px/1 inherit;font-family:inherit;min-height:48px;flex:1;border:0;border-radius:12px;background:var(--panel);color:var(--ink)}
+#intro{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;gap:16px;padding:28px;background:#10141c}
+#intro h1{margin:0;font-size:28px}#intro p{margin:0;color:var(--dim);max-width:34em}#go{flex:none;background:var(--go);color:#1c1300;min-height:56px;max-width:24em}
+#go:disabled{opacity:.5}#err{color:#ff9a8a;white-space:pre-wrap;overflow-wrap:anywhere}
+</style></head><body>
+<canvas id="view"></canvas>
+<div id="hud" role="status"><div id="state">Starting</div><div id="nums"></div></div>
+<div id="bar"><button id="reset">Reset position</button><button id="room">Show room</button></div>
+<div id="intro"><h1>Walk test</h1>
+<p>Stand in a well-lit room with clear floor around you. Hold the phone upright at chest height, about 1.5 m up, then tap Start.</p>
+<p>The screen hides the real room, so watch your step. Tap Show room at any time to see it.</p>
+<button id="go" disabled>Loading</button><div id="err"></div></div>
+<script type="module">
+import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.min.js'
+window.THREE={...T}
+const $=i=>document.getElementById(i),canvas=$('view'),preview=new URLSearchParams(location.search).has('preview'),EYE=1.5
+const logs=!location.hostname.endsWith('.github.io')   // GitHub Pages cannot store the log
+const send=o=>logs&&fetch('log',{method:'POST',body:JSON.stringify(o)}).catch(()=>{})
+const fail=m=>{const s=String(m&&m.message||m);$('err').textContent=s;$('state').textContent='Problem: '+s;send({error:s})}
+addEventListener('error',e=>fail(e.message));addEventListener('unhandledrejection',e=>fail(e.reason))
+const size=()=>{const d=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(innerWidth*d);canvas.height=Math.round(innerHeight*d)}
+size();if(!preview)addEventListener('resize',size)
+
+const sky=new T.Color('#9fb8d0')
+const solids=[]   // hidden while the real room is showing
+function build(scene){
+  scene.background=sky
+  scene.add(new T.HemisphereLight('#ffffff','#5b6470',2.2));const sun=new T.DirectionalLight('#fff1d6',2.4);sun.position.set(3,6,2);scene.add(sun)
+  const mat=(c)=>new T.MeshStandardMaterial({color:c,roughness:.75})
+  const add=(g,c,x,y,z)=>{const m=new T.Mesh(g,mat(c));m.position.set(x,y,z);scene.add(m);return m}
+  const floor=add(new T.PlaneGeometry(30,30),'#6d7683',0,-.01,0);floor.rotation.x=-Math.PI/2;solids.push(floor)
+  scene.add(new T.GridHelper(30,30,'#ffffff','#a9b3bf'))                       // one square = 1 m
+  const ring=add(new T.RingGeometry(.22,.3,40),'#ffb02e',0,.005,0);ring.rotation.x=-Math.PI/2   // where you started
+  const z=-2.5,body='#c9543f'                                                  // simple 1.75 m figure
+  add(new T.SphereGeometry(.13,24,16),'#e8c9a8',0,1.62,z);add(new T.BoxGeometry(.08,.05,.08),'#333b46',0,1.63,z+.12)
+  add(new T.CapsuleGeometry(.18,.4,6,16),body,0,1.13,z);for(const s of[-1,1]){add(new T.CapsuleGeometry(.07,.7,4,12),'#34506e',s*.1,.43,z);add(new T.CapsuleGeometry(.05,.5,4,12),body,s*.28,1.1,z)}
+  for(const[c,x,zz]of[['#2f9e6e',-2,-3.5],['#3c7dd9',2,-3.5],['#d9a53c',2.5,0],['#8a5cc7',-2.5,0],['#d95c8a',0,3]]){solids.push(add(new T.BoxGeometry(.4,2,.4),c,x,1,zz))}
+}
+let start=null,last=null,walked=0,frames=0,fps=0,tick=performance.now(),status='LIMITED',reason=''
+function track(p){
+  if(!start||!last){start=p.clone();last=p.clone()}
+  if(p.distanceTo(last)>.03){walked+=p.distanceTo(last);last.copy(p)}
+  frames++;const n=performance.now();if(n-tick<500)return
+  fps=Math.round(frames*1000/(n-tick));frames=0;tick=n
+  const ok=status==='NORMAL',off=p.distanceTo(start)
+  $('state').textContent=ok?'Tracking':'Finding the room: move the phone slowly side to side'
+  $('nums').textContent=`From start ${off.toFixed(2)} m   Height ${p.y.toFixed(2)} m   Walked ${walked.toFixed(1)} m   ${fps} fps`
+  send({status,reason,x:+p.x.toFixed(3),y:+p.y.toFixed(3),z:+p.z.toFixed(3),walked:+walked.toFixed(2),fps})
+}
+const zero=()=>{start=last=null;walked=0}
+let scene,live=false
+$('room').onclick=()=>{if(!scene)return;const show=scene.background!==null;scene.background=show?null:sky;for(const m of solids)m.visible=!show;$('room').textContent=show?'Hide room':'Show room'}
+const begin=()=>{$('intro').style.display='none';$('hud').style.display='block';$('bar').style.display='flex'}
+
+if(preview){                                                                   // desktop check, no camera or tracking
+  const r=new T.WebGLRenderer({canvas,antialias:true});scene=new T.Scene();const cam=new T.PerspectiveCamera(60,1,.01,100);build(scene);status='NORMAL'
+  const fit=()=>{r.setPixelRatio(devicePixelRatio);r.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()};fit();addEventListener('resize',fit)
+  $('reset').onclick=zero;const t0=performance.now()
+  $('go').disabled=false;$('go').textContent='Start preview';$('go').onclick=()=>{begin();r.setAnimationLoop(()=>{const a=(performance.now()-t0)/4000;cam.position.set(Math.sin(a)*1.6,EYE,Math.cos(a)*1.2-1);cam.lookAt(0,1.1,-2.5);track(cam.position);r.render(scene,cam)})}
+}else{
+  const ready=()=>{$('go').disabled=false;$('go').textContent='Start';send({ready:true,version:String(XR8.version()),secure:isSecureContext,ua:navigator.userAgent})}
+  const s=document.createElement('script');s.async=true;s.crossOrigin='anonymous';s.dataset.preloadChunks='slam';s.src='https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1.0.0/dist/xr.js'
+  s.onerror=()=>fail('The tracking engine did not load. Check the phone has internet access.')
+  addEventListener('xrloaded',ready,{once:true});document.head.append(s)
+  $('go').onclick=async()=>{
+    if(live)return;live=true;$('go').disabled=true;$('err').textContent=''
+    try{
+      for(const E of[window.DeviceMotionEvent,window.DeviceOrientationEvent])if(E&&E.requestPermission&&await E.requestPermission()!=='granted')throw Error('Motion access was declined. Reload the page and allow it.')
+      if(!navigator.mediaDevices)throw Error('No camera access: the page must be opened with https://')
+      XR8.XrController.configure({disableWorldTracking:false,scale:'responsive'})
+      XR8.addCameraPipelineModules([XR8.GlTextureRenderer.pipelineModule(),XR8.Threejs.pipelineModule(),XR8.XrController.pipelineModule(),{
+        name:'walktest',
+        onStart(){const x=XR8.Threejs.xrScene();scene=x.scene;build(scene);x.camera.position.set(0,EYE,0);XR8.XrController.updateCameraProjectionMatrix({origin:x.camera.position,facing:x.camera.quaternion});begin()},
+        onUpdate({processCpuResult:c}){const q=c.reality;if(!q||!q.position)return;status=q.trackingStatus||status;reason=q.trackingReason||'';track(new T.Vector3(q.position.x,q.position.y,q.position.z))},
+        onCameraStatusChange({status:v}){send({camera:v});if(v==='failed')fail('The camera could not start. Allow camera access for this page, then reload.')},
+        onException(e){fail(e)}}])
+      $('reset').onclick=()=>{XR8.XrController.recenter();zero()}
+      XR8.run({canvas,allowedDevices:XR8.XrConfig.device().ANY})
+    }catch(e){live=false;$('go').disabled=false;fail(e)}
+  }
+}
+</script></body></html>
