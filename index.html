@@ -1,93 +1,120 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Walk test</title>
+<meta name="robots" content="noindex"><meta name="apple-mobile-web-app-capable" content="yes"><title>Slash camera</title>
 <style>
-:root{--ink:#f2f4f7;--dim:#aab4c2;--panel:rgba(16,20,28,.82);--go:#ffb02e}
-*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#10141c;color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+:root{--ink:#f3f1ec;--dim:#b3b0a8;--panel:rgba(18,18,20,.72);--solid:#141416;--rec:#ff3b30;--mark:#ffc145;--l:max(12px,env(safe-area-inset-left));--r:max(12px,env(safe-area-inset-right));--t:max(10px,env(safe-area-inset-top));--b:max(12px,env(safe-area-inset-bottom))}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#000;color:var(--ink);font:15px/1.35 -apple-system,system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+[hidden]{display:none!important}
 canvas{position:fixed!important;inset:0;width:100vw!important;height:100dvh!important;touch-action:none}
-#hud{position:fixed;left:12px;right:12px;top:max(12px,env(safe-area-inset-top));padding:10px 14px;border-radius:12px;background:var(--panel);display:none;font-variant-numeric:tabular-nums}
-#state{font-weight:600}#nums{color:var(--dim);font-size:14px}
-#bar{position:fixed;left:12px;right:12px;bottom:max(16px,env(safe-area-inset-bottom));display:none;gap:10px}
-button{font:600 16px/1 inherit;font-family:inherit;min-height:48px;flex:1;border:0;border-radius:12px;background:var(--panel);color:var(--ink)}
-#intro{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;gap:16px;padding:28px;background:#10141c}
-#intro h1{margin:0;font-size:28px}#intro p{margin:0;color:var(--dim);max-width:34em}#go{flex:none;background:var(--go);color:#1c1300;min-height:56px;max-width:24em}
-#go:disabled{opacity:.5}#err{color:#ff9a8a;white-space:pre-wrap;overflow-wrap:anywhere}
-</style></head><body>
-<canvas id="view"></canvas>
-<div id="hud" role="status"><div id="state">Starting</div><div id="nums"></div></div>
-<div id="bar"><button id="reset">Reset position</button><button id="room">Show room</button></div>
-<div id="intro"><h1>Walk test</h1>
-<p>Stand in a well-lit room with clear floor around you. Hold the phone upright at chest height, about 1.5 m up, then tap Start.</p>
-<p>The screen hides the real room, so watch your step. Tap Show room at any time to see it.</p>
-<button id="go" disabled>Loading</button><div id="err"></div></div>
+#gate{position:fixed;box-shadow:0 0 0 9999px rgba(0,0,0,.62);border:1px solid rgba(255,255,255,.55);pointer-events:none}
+#gate:before,#gate:after{content:"";position:absolute;border:0 solid rgba(255,255,255,.2)}#gate:before{left:33.33%;right:33.33%;top:0;bottom:0;border-width:0 1px}#gate:after{top:33.33%;bottom:33.33%;left:0;right:0;border-width:1px 0}
+.rolling #gate{border:2px solid var(--rec)}.lost #gate{border:3px dashed var(--mark)}
+.col{position:fixed;display:flex;flex-direction:column;gap:8px}#left{left:var(--l);top:calc(var(--t) + 34px)}#right{right:var(--r);top:50%;transform:translateY(-50%);align-items:center;gap:14px}
+button,input{font:600 15px/1 -apple-system,system-ui,sans-serif;color:var(--ink)}button{border:0;border-radius:12px;background:var(--panel);min-height:44px;padding:0 14px}
+.chip{min-width:92px;text-align:left;padding:6px 12px}.chip small{display:block;font-weight:500;font-size:11px;color:var(--dim);margin-bottom:3px}
+#rec{width:72px;height:72px;border-radius:50%;padding:0;background:transparent;border:4px solid #fff;display:grid;place-items:center}#rec i{width:54px;height:54px;border-radius:50%;background:var(--rec);transition:.15s}.rolling #rec i{width:28px;height:28px;border-radius:6px}
+#info{position:fixed;left:var(--l);right:var(--r);top:var(--t);display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000;pointer-events:none}
+#time{position:fixed;left:calc(var(--l) + 110px);right:calc(var(--r) + 96px);bottom:var(--b);display:flex;gap:10px;align-items:center}#scrub{flex:1;min-width:0;accent-color:var(--mark);height:44px}
+#count{position:fixed;inset:0;display:grid;place-items:center;font:700 120px/1 system-ui;text-shadow:0 2px 20px #000;pointer-events:none}
+.full{position:fixed;inset:0;background:var(--solid);overflow:auto;padding:calc(var(--t) + 14px) calc(var(--r) + 12px) calc(var(--b) + 14px) calc(var(--l) + 12px)}
+#intro>div,#list>div{max-width:560px;margin:auto;display:flex;flex-direction:column;gap:14px}#intro h1,#list h1{font-size:24px;margin:0}p{margin:0;color:var(--dim)}
+#pass{font-weight:500;font-size:17px;background:#26262a;border:1px solid #55555c;border-radius:12px;min-height:48px;padding:0 14px;width:100%;-webkit-user-select:text;user-select:text}.go{background:var(--mark);color:#241700;min-height:52px}.go:disabled{opacity:.5}
+#err{color:#ff9d8f;overflow-wrap:anywhere;white-space:pre-wrap}.take{background:#232327;border-radius:14px;padding:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}.take b{flex:1 1 150px}.take span{display:block;color:var(--dim);font-weight:400;font-size:13px}.take button{background:#38383e}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/"}}</script>
+</head><body>
+<canvas id="view"></canvas><div id="ui" hidden><div id="gate"></div>
+<div id="info"><span id="state" role="status">Starting</span><span id="clock"></span></div>
+<div class="col" id="left"><button class="chip" id="view1"><small>Start from</small><span>Wide</span></button><button class="chip" id="lens"><small>Lens</small><span></span></button><button class="chip" id="move"><small>My steps</small><span></span></button><button class="chip" id="speed"><small>Fight speed</small><span></span></button><button class="chip" id="room"><small>Real room</small><span>Hidden</span></button></div>
+<div class="col" id="right"><button id="play">Play</button><button id="rec" aria-label="Record"><i></i></button><button id="takes">Takes 0</button></div>
+<div id="time"><input id="scrub" type="range" min="1" max="110" step="0.1" value="1" aria-label="Fight position"></div><div id="count" hidden></div></div>
+<div id="list" class="full" hidden><div><h1>Takes</h1><p>Takes stay in this browser on this phone. Send the good ones to your computer.</p><div id="rows" style="display:grid;gap:10px"></div><button id="back" class="go">Back to camera</button></div></div>
+<div id="intro" class="full"><div><h1>Slash camera</h1><p>Clear some floor in a well-lit room. Turn the phone sideways, with rotation lock off, and hold it like a camera at about eye level.</p><p>The screen hides the real room, so watch your step. Tap Real room to see it.</p>
+<input id="pass" placeholder="Scene passphrase" aria-label="Scene passphrase" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"><button id="go" class="go" disabled>Loading</button><div id="err" role="alert"></div></div></div>
 <script type="module">
-import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.min.js'
+import * as T from 'three'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 window.THREE={...T}
-const $=i=>document.getElementById(i),canvas=$('view'),preview=new URLSearchParams(location.search).has('preview'),EYE=1.5
-const logs=!location.hostname.endsWith('.github.io')   // GitHub Pages cannot store the log
-const send=o=>logs&&fetch('log',{method:'POST',body:JSON.stringify(o)}).catch(()=>{})
-const fail=m=>{const s=String(m&&m.message||m);$('err').textContent=s;$('state').textContent='Problem: '+s;send({error:s})}
+const $=i=>document.getElementById(i),V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),canvas=$('view'),preview=new URLSearchParams(location.search).has('preview')
+const FPS=24,END=110,TAIL=24,UNIT=1/3,CENTER=V(6.06,-2.797,3.1)             // 3 Blender units = 1 metre; CENTER = floor point between the knights
+const fail=m=>{$('err').textContent=String(m&&m.message||m);$('state').textContent='Problem: '+$('err').textContent}
 addEventListener('error',e=>fail(e.message));addEventListener('unhandledrejection',e=>fail(e.reason))
-const size=()=>{const d=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(innerWidth*d);canvas.height=Math.round(innerHeight*d)}
-size();if(!preview)addEventListener('resize',size)
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}}}
 
-const sky=new T.Color('#9fb8d0')
-const solids=[]   // hidden while the real room is showing
-function build(scene){
-  scene.background=sky
-  scene.add(new T.HemisphereLight('#ffffff','#5b6470',2.2));const sun=new T.DirectionalLight('#fff1d6',2.4);sun.position.set(3,6,2);scene.add(sun)
-  const mat=(c)=>new T.MeshStandardMaterial({color:c,roughness:.75})
-  const add=(g,c,x,y,z)=>{const m=new T.Mesh(g,mat(c));m.position.set(x,y,z);scene.add(m);return m}
-  const floor=add(new T.PlaneGeometry(30,30),'#6d7683',0,-.01,0);floor.rotation.x=-Math.PI/2;solids.push(floor)
-  scene.add(new T.GridHelper(30,30,'#ffffff','#a9b3bf'))                       // one square = 1 m
-  const ring=add(new T.RingGeometry(.22,.3,40),'#ffb02e',0,.005,0);ring.rotation.x=-Math.PI/2   // where you started
-  const z=-2.5,body='#c9543f'                                                  // simple 1.75 m figure
-  add(new T.SphereGeometry(.13,24,16),'#e8c9a8',0,1.62,z);add(new T.BoxGeometry(.08,.05,.08),'#333b46',0,1.63,z+.12)
-  add(new T.CapsuleGeometry(.18,.4,6,16),body,0,1.13,z);for(const s of[-1,1]){add(new T.CapsuleGeometry(.07,.7,4,12),'#34506e',s*.1,.43,z);add(new T.CapsuleGeometry(.05,.5,4,12),body,s*.28,1.1,z)}
-  for(const[c,x,zz]of[['#2f9e6e',-2,-3.5],['#3c7dd9',2,-3.5],['#d9a53c',2.5,0],['#8a5cc7',-2.5,0],['#d95c8a',0,3]]){solids.push(add(new T.BoxGeometry(.4,2,.4),c,x,1,zz))}
-}
-let start=null,last=null,walked=0,frames=0,fps=0,tick=performance.now(),status='LIMITED',reason=''
-function track(p){
-  if(!start||!last){start=p.clone();last=p.clone()}
-  if(p.distanceTo(last)>.03){walked+=p.distanceTo(last);last.copy(p)}
-  frames++;const n=performance.now();if(n-tick<500)return
-  fps=Math.round(frames*1000/(n-tick));frames=0;tick=n
-  const ok=status==='NORMAL',off=p.distanceTo(start)
-  $('state').textContent=ok?'Tracking':'Finding the room: move the phone slowly side to side'
-  $('nums').textContent=`From start ${off.toFixed(2)} m   Height ${p.y.toFixed(2)} m   Walked ${walked.toFixed(1)} m   ${fps} fps`
-  send({status,reason,x:+p.x.toFixed(3),y:+p.y.toFixed(3),z:+p.z.toFixed(3),walked:+walked.toFixed(2),fps})
-}
-const zero=()=>{start=last=null;walked=0}
-let scene,live=false
-$('room').onclick=()=>{if(!scene)return;const show=scene.background!==null;scene.background=show?null:sky;for(const m of solids)m.visible=!show;$('room').textContent=show?'Hide room':'Show room'}
-const begin=()=>{$('intro').style.display='none';$('hud').style.display='block';$('bar').style.display='flex'}
+// ---------- scene
+const root=new T.Group();root.scale.setScalar(UNIT);root.position.copy(CENTER).multiplyScalar(-UNIT);root.updateMatrixWorld(true)
+const rootInv=root.matrixWorld.clone().invert(),sky=new T.Color('#93a3b1'),solid=[];let mixer,scene,cam,frame=1
+function dress(s){scene=s;s.background=sky;s.fog=new T.Fog(sky,14,34);s.add(new T.HemisphereLight('#ffffff','#54504a',2.4));const sun=new T.DirectionalLight('#fff0d8',2.8);sun.position.set(-4,6,-3);s.add(sun)
+  const g=new T.Mesh(new T.PlaneGeometry(80,80),new T.MeshStandardMaterial({color:'#6b675f',roughness:1}));g.rotation.x=-Math.PI/2;g.position.y=-.005;s.add(g);solid.push(g);const h=new T.GridHelper(40,40,'#8d887e','#7d786f');s.add(h);s.add(root)}
+function setFrame(f){frame=f;if(mixer)mixer.setTime(Math.min(Math.max(f,1),END)/FPS)}
+async function unlock(buf,phrase){const b=new Uint8Array(buf),k=await crypto.subtle.importKey('raw',new TextEncoder().encode(phrase.trim().toLowerCase().replace(/[\s-]+/g,'-')),'PBKDF2',false,['deriveKey'])
+  const key=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:b.slice(0,16),iterations:600000},k,{name:'AES-GCM',length:256},false,['decrypt'])
+  try{return await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(16,28)},key,b.slice(28))}catch{throw Error('That passphrase did not unlock the scene. Check the spelling.')}}
+async function loadScene(phrase){const g=await new GLTFLoader().parseAsync(await unlock(await file,phrase),'');g.scene.traverse(o=>{if(o.isMesh){o.frustumCulled=false;o.material.metalness=Math.min(o.material.metalness,.3)}});root.add(g.scene);mixer=new T.AnimationMixer(g.scene);for(const a of g.animations)mixer.clipAction(a).setLoop(T.LoopOnce).play();for(const a of mixer._actions)a.clampWhenFinished=true;setFrame(1)}
 
-if(preview){                                                                   // desktop check, no camera or tracking
-  const r=new T.WebGLRenderer({canvas,antialias:true});scene=new T.Scene();const cam=new T.PerspectiveCamera(60,1,.01,100);build(scene);status='NORMAL'
-  const fit=()=>{r.setPixelRatio(devicePixelRatio);r.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()};fit();addEventListener('resize',fit)
-  $('reset').onclick=zero;const t0=performance.now()
-  $('go').disabled=false;$('go').textContent='Start preview';$('go').onclick=()=>{begin();r.setAnimationLoop(()=>{const a=(performance.now()-t0)/4000;cam.position.set(Math.sin(a)*1.6,EYE,Math.cos(a)*1.2-1);cam.lookAt(0,1.1,-2.5);track(cam.position);r.render(scene,cam)})}
-}else{
-  const ready=()=>{$('go').disabled=false;$('go').textContent='Start';send({ready:true,version:String(XR8.version()),secure:isSecureContext,ua:navigator.userAgent})}
-  const s=document.createElement('script');s.async=true;s.crossOrigin='anonymous';s.dataset.preloadChunks='slam';s.src='https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1.0.0/dist/xr.js'
-  s.onerror=()=>fail('The tracking engine did not load. Check the phone has internet access.')
-  addEventListener('xrloaded',ready,{once:true});document.head.append(s)
-  $('go').onclick=async()=>{
-    if(live)return;live=true;$('go').disabled=true;$('err').textContent=''
-    try{
-      for(const E of[window.DeviceMotionEvent,window.DeviceOrientationEvent])if(E&&E.requestPermission&&await E.requestPermission()!=='granted')throw Error('Motion access was declined. Reload the page and allow it.')
-      if(!navigator.mediaDevices)throw Error('No camera access: the page must be opened with https://')
-      XR8.XrController.configure({disableWorldTracking:false,scale:'responsive'})
-      XR8.addCameraPipelineModules([XR8.GlTextureRenderer.pipelineModule(),XR8.Threejs.pipelineModule(),XR8.XrController.pipelineModule(),{
-        name:'walktest',
-        onStart(){const x=XR8.Threejs.xrScene();scene=x.scene;build(scene);x.camera.position.set(0,EYE,0);XR8.XrController.updateCameraProjectionMatrix({origin:x.camera.position,facing:x.camera.quaternion});begin()},
-        onUpdate({processCpuResult:c}){const q=c.reality;if(!q||!q.position)return;status=q.trackingStatus||status;reason=q.trackingReason||'';track(new T.Vector3(q.position.x,q.position.y,q.position.z))},
-        onCameraStatusChange({status:v}){send({camera:v});if(v==='failed')fail('The camera could not start. Allow camera access for this page, then reload.')},
-        onException(e){fail(e)}}])
-      $('reset').onclick=()=>{XR8.XrController.recenter();zero()}
-      XR8.run({canvas,allowedDevices:XR8.XrConfig.device().ANY})
-    }catch(e){live=false;$('go').disabled=false;fail(e)}
-  }
-}
+// ---------- virtual camera: phone pose -> scaled, repositioned scene camera
+const VIEWS=[['Wide',V(-4.2,1.5,0),V(0,0,0)],['Shoulder',V(-.75,1.75,-2.3),V(-.1,0,.9)],['Low hit',V(-1.7,.55,1.2),V(0,0,.5)],['Close',V(-1.3,1.5,-.5),V(0,0,.9)]]
+const LENS=[18,24,35,50,85],MOVE=[1,2,4,.5],SPEED=[1,.5,.25],raw={p:V(0,1.5,0),q:new T.Quaternion(),ok:false},Y=V(0,1,0)
+let vi=0,li=1,mi=0,si=0,from=V(0,1.5,0),at=V(),turn=new T.Quaternion(),peek=false,watching=null
+const pose={p:V(),q:new T.Quaternion()}
+const heading=q=>{const f=V(0,0,-1).applyQuaternion(q);if(Math.hypot(f.x,f.z)<.2)f.copy(V(0,1,0).applyQuaternion(q)).multiplyScalar(f.y<0?1:-1);return Math.atan2(-f.x,-f.z)}
+function solve(){pose.p.copy(raw.p).sub(from).multiplyScalar(MOVE[mi]).applyQuaternion(turn).add(at);pose.p.y=Math.max(pose.p.y,.06);pose.q.copy(turn).multiply(raw.q)}
+function goTo(i){vi=i;const[,p,l]=VIEWS[i];from.copy(raw.p);at.copy(p);turn.setFromAxisAngle(Y,Math.atan2(-(l.x-p.x),-(l.z-p.z))-heading(raw.q));solve();labels()}
+function setMove(i){solve();const p=pose.p.clone();mi=i;from.copy(raw.p);at.copy(p);labels()}
+let gate={x:0,y:0,w:1,h:1}
+function layout(){const W=innerWidth,H=innerHeight,w=Math.min(W,H*16/9),h=w*9/16;gate={x:(W-w)/2,y:(H-h)/2,w,h};Object.assign($('gate').style,{left:gate.x+'px',top:gate.y+'px',width:w+'px',height:h+'px'})}
+function lensMatrix(mm){const th=18/mm,near=.02,far=200,r=near*th*innerWidth/gate.w,t=near*th*9/16*innerHeight/gate.h;return new T.Matrix4().makePerspective(-r,r,t,-t,near,far)}
+function sampleTake(k,f){const s=k.samples;let i=s.findIndex(x=>x[0]>=f);if(i<0)i=s.length-1;const b=s[i],a=s[Math.max(0,i-1)],u=b[0]>a[0]?Math.min(1,Math.max(0,(f-a[0])/(b[0]-a[0]))):1
+  const m=new T.Matrix4().compose(V(a[1],a[2],a[3]).lerp(V(b[1],b[2],b[3]),u),new T.Quaternion(a[4],a[5],a[6],a[7]).slerp(new T.Quaternion(b[4],b[5],b[6],b[7]),u),V(1,1,1)).premultiply(root.matrixWorld),p=V(),q=new T.Quaternion();m.decompose(p,q,V());return{p,q,mm:b[8]}}
+function aim(){let p=pose.p,q=pose.q,mm=LENS[li];if(watching)({p,q,mm}=sampleTake(watching,frame));else if(peek)return
+  cam.position.copy(p);cam.quaternion.copy(q);cam.projectionMatrix=lensMatrix(mm);cam.projectionMatrixInverse=cam.projectionMatrix.clone().invert()}
+const toBlender=()=>{const m=new T.Matrix4().compose(pose.p,pose.q,V(1,1,1)).premultiply(rootInv),p=V(),q=new T.Quaternion();m.decompose(p,q,V());return[p.x,p.y,p.z,q.x,q.y,q.z,q.w].map(v=>+v.toFixed(5))}
+
+// ---------- transport and recording
+let playing=false,take=null,takes=store.get('takes',[]),last=performance.now(),counting=0,shown=0
+function step(){const n=performance.now(),dt=Math.min((n-last)/1000,.1);last=n
+  if(playing){let f=frame+dt*FPS*(watching?1:SPEED[si]);const stop=take?END+TAIL:watching?watching.samples.at(-1)[0]:END;if(f>=stop){f=stop;setFrame(f);if(take)sample();playing=false;take?finish():watching?(watching=null,labels()):0}else setFrame(f)}
+  solve();if(take&&playing)sample();aim();document.body.classList.toggle('lost',!raw.ok&&!watching)
+  if(n-shown>100){shown=n;if(!playing||document.activeElement!==$('scrub'))$('scrub').value=frame;$('clock').textContent=(take?'REC  ':'')+(frame/FPS).toFixed(1)+' s';$('state').textContent=watching?'Watching '+watching.name:raw.ok?'Ready':'Finding the room: move slowly side to side';$('play').textContent=watching?'Stop':playing?'Pause':'Play'}}
+function sample(){const s=take.samples;if(!s.length||frame-s.at(-1)[0]>1e-4)s.push([+frame.toFixed(3),...toBlender(),LENS[li],raw.ok?1:0])}
+async function record(){if(take){playing=false;finish();return}if(counting){counting=0;$('count').hidden=true;return}
+  watching=null;playing=false;setFrame(1);const id=counting=Date.now();$('count').hidden=false
+  for(const c of[3,2,1]){$('count').textContent=c;await new Promise(r=>setTimeout(r,800));if(counting!==id)return}
+  counting=0;$('count').hidden=true;take={format:'slash-camera-take',version:1,name:'Take '+(1+takes.reduce((m,t)=>Math.max(m,+t.name.slice(5)||0),0)),made:new Date().toISOString(),fps:FPS,end:END,sensor:36,aspect:[16,9],speed:SPEED[si],moveScale:MOVE[mi],samples:[]};last=performance.now();sample();playing=true;document.body.classList.add('rolling');labels()}
+function finish(){const t=take;take=null;document.body.classList.remove('rolling');if(t.samples.length>5){takes.push(t);if(!store.set('takes',takes))fail('This phone could not save the take. Send it now from Takes, before closing the page.')}setFrame(1);labels()}
+async function sendTake(t){const n=t.name.toLowerCase().replace(' ','-')+'-slash.json',f=new File([JSON.stringify(t)],n,{type:'application/json'})
+  try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){if(e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9000)}
+function rows(){const box=$('rows');box.replaceChildren();if(!takes.length){const p=document.createElement('p');p.textContent='No takes yet. Go back and press the red button.';box.append(p)}
+  takes.slice().reverse().forEach(t=>{const d=document.createElement('div');d.className='take';const b=document.createElement('b');b.textContent=t.name;const s=document.createElement('span'),bad=t.samples.filter(x=>!x[9]).length/t.samples.length;s.textContent=((t.samples.at(-1)[0]-1)/FPS).toFixed(1)+' s, '+t.samples[0][8]+' mm'+(bad>.02?', tracking lost for '+Math.round(bad*100)+'%':'');b.append(s);d.append(b)
+    const mk=(l,fn)=>{const x=document.createElement('button');x.textContent=l;x.onclick=fn;d.append(x);return x};mk('Watch',()=>{$('list').hidden=true;watching=t;setFrame(1);last=performance.now();playing=true;labels()});mk('Send',()=>sendTake(t));const del=mk('Delete',()=>{if(del.textContent==='Delete'){del.textContent='Sure?';return}takes=takes.filter(x=>x!==t);store.set('takes',takes);labels();rows()});box.append(d)})}
+function labels(){const s=(i,t)=>$(i).querySelector('span').textContent=t;s('view1',VIEWS[vi][0]);s('lens',LENS[li]+' mm');s('move',MOVE[mi]+'x');s('speed',SPEED[si]===1?'Normal':SPEED[si]===.5?'Half':'Quarter');s('room',peek?'Showing':'Hidden');$('takes').textContent='Takes '+takes.length;for(const i of['view1','move','speed','room','takes','scrub','play'])$(i).disabled=!!take}
+$('view1').onclick=()=>goTo((vi+1)%VIEWS.length);$('lens').onclick=()=>{li=(li+1)%LENS.length;labels()};$('move').onclick=()=>setMove((mi+1)%MOVE.length);$('speed').onclick=()=>{si=(si+1)%SPEED.length;labels()}
+$('room').onclick=()=>{peek=!peek;scene.background=peek?null:sky;scene.fog=peek?null:new T.Fog(sky,14,34);solid.forEach(m=>m.visible=!peek);$('gate').hidden=peek;labels()}
+$('play').onclick=()=>{if(watching){watching=null;playing=false;setFrame(1);labels();return}if(!playing&&frame>=END)setFrame(1);last=performance.now();playing=!playing};$('rec').onclick=record;$('scrub').oninput=e=>{playing=false;setFrame(+e.target.value)}
+$('takes').onclick=()=>{playing=false;rows();$('list').hidden=false};$('back').onclick=()=>{$('list').hidden=true}
+const awake=()=>navigator.wakeLock?.request('screen').catch(()=>{});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&mixer)awake();else if(take){playing=false;finish()}})
+const begin=()=>{$('intro').hidden=true;$('ui').hidden=false;layout();labels();goTo(0);awake()}
+
+// ---------- start
+const size=()=>{const d=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(innerWidth*d);canvas.height=Math.round(innerHeight*d);layout()};size();addEventListener('resize',size)
+const file=fetch('scene.bin').then(r=>{if(!r.ok)throw Error('scene.bin is missing. Upload it next to index.html.');return r.arrayBuffer()});file.catch(fail)
+$('pass').value=store.get('phrase','');const ready=()=>{$('go').disabled=false;$('go').textContent='Start'}
+async function open(){const ph=$('pass').value;if(!ph.trim())throw Error('Type the passphrase first.');$('go').textContent='Unlocking';if(!mixer){await loadScene(ph);store.set('phrase',ph)}}
+let busy=false
+$('go').onclick=async()=>{if(busy)return;busy=true;$('go').disabled=true;$('err').textContent='';try{
+  if(!preview)for(const E of[window.DeviceMotionEvent,window.DeviceOrientationEvent])if(E&&E.requestPermission&&await E.requestPermission()!=='granted')throw Error('Motion access was declined. Reload the page and allow it.')
+  await open();$('go').textContent='Starting camera';preview?runPreview():runLive()}catch(e){busy=false;ready();fail(e)}}
+function runPreview(){const r=new T.WebGLRenderer({canvas,antialias:true});cam=new T.PerspectiveCamera();dress(new T.Scene());raw.ok=true;const fit=()=>r.setSize(canvas.width,canvas.height,false);fit();addEventListener('resize',fit);begin();const t0=performance.now()
+  r.setAnimationLoop(()=>{const a=(performance.now()-t0)/1500;raw.p.set(Math.sin(a)*.35,1.5+Math.sin(a*.7)*.12,Math.cos(a)*.2);raw.q.setFromEuler(new T.Euler(-.06+Math.sin(a*.9)*.04,Math.sin(a)*.09,Math.sin(a*.5)*.03,'YXZ'));step();r.render(scene,cam)})}
+function runLive(){let first=true
+  XR8.XrController.configure({disableWorldTracking:false,scale:'responsive'})
+  XR8.addCameraPipelineModules([XR8.GlTextureRenderer.pipelineModule(),XR8.Threejs.pipelineModule(),XR8.XrController.pipelineModule(),{name:'slashcam',
+    onStart(){const x=XR8.Threejs.xrScene();cam=x.camera;dress(x.scene);cam.position.set(0,1.5,0);XR8.XrController.updateCameraProjectionMatrix({origin:cam.position,facing:cam.quaternion})},
+    onUpdate({processCpuResult:c}){const q=c.reality;if(!q||!q.position)return;raw.p.set(q.position.x,q.position.y,q.position.z);raw.q.set(q.rotation.x,q.rotation.y,q.rotation.z,q.rotation.w);raw.ok=q.trackingStatus==='NORMAL';if(first){first=false;begin()}step()},
+    onCameraStatusChange({status:v}){if(v==='failed')fail('The camera could not start. Allow camera access for this page, then reload.')},onException(e){fail(e)}}])
+  XR8.run({canvas,allowedDevices:XR8.XrConfig.device().ANY})}
+if(preview){file.then(ready);window.app={T,get takes(){return takes},show(t,f){watching=t;playing=false;setFrame(f)},get frame(){return frame}}}
+else{const s=document.createElement('script');s.async=true;s.crossOrigin='anonymous';s.dataset.preloadChunks='slam';s.src='https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1.0.0/dist/xr.js';s.onerror=()=>fail('The tracking engine did not load. Check your internet connection.');addEventListener('xrloaded',()=>file.then(ready),{once:true});document.head.append(s)}
 </script></body></html>
