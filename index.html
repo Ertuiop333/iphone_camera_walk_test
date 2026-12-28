@@ -21,19 +21,21 @@ button,input{font:600 15px/1 -apple-system,system-ui,sans-serif;color:var(--ink)
 #intro>div,#list>div{max-width:560px;margin:auto;display:flex;flex-direction:column;gap:14px}#intro h1,#list h1{font-size:24px;margin:0}p{margin:0;color:var(--dim)}
 #pass{font-weight:500;font-size:17px;background:#26262a;border:1px solid #55555c;border-radius:12px;min-height:48px;padding:0 14px;width:100%;-webkit-user-select:text;user-select:text}.go{background:var(--mark);color:#241700;min-height:52px}.go:disabled{opacity:.5}
 #err{color:#ff9d8f;overflow-wrap:anywhere;white-space:pre-wrap}.take{background:#232327;border-radius:14px;padding:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}.take b{flex:1 1 150px}.take span{display:block;color:var(--dim);font-weight:400;font-size:13px}.take button{background:#38383e}
+body.xr,html.xr{background:transparent}#check{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,calc(100vw - 32px));background:var(--solid);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px}#ctext{white-space:pre-line}#cstop,#test,#alt{background:#38383e}
 #clock{white-space:nowrap}
 @media (orientation:portrait){#left{top:calc(var(--t) + 50px);gap:4px}#right{top:auto;transform:none;left:var(--l);right:var(--r);bottom:calc(var(--b) + 64px);flex-direction:row;justify-content:space-between}#right #play,#right #takes{min-width:96px}#time{left:var(--l);right:var(--r)}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/"}}</script>
 </head><body>
-<canvas id="view"></canvas><div id="ui" hidden><div id="gate"></div>
+<div id="stage"><canvas id="view"></canvas><div id="ui" hidden><div id="gate"></div>
 <div id="info"><span id="state" role="status">Starting</span><span id="clock"></span></div>
 <div class="col" id="left"><button class="chip" id="view1"><small>Start from</small><span>Wide</span></button><button class="chip" id="lens"><small>Lens</small><span></span></button><button class="chip" id="move"><small>My steps</small><span></span></button><button class="chip" id="speed"><small>Fight speed</small><span></span></button><button class="chip" id="room"><small>Real room</small><span>Hidden</span></button></div>
 <div class="col" id="right"><button id="play">Play</button><button id="rec" aria-label="Record"><i></i></button><button id="takes">Takes 0</button></div>
 <div id="time"><input id="scrub" type="range" min="1" max="110" step="0.1" value="1" aria-label="Fight position"></div><div id="count" hidden></div></div>
-<div id="list" class="full" hidden><div><h1>Takes</h1><p>Takes stay in this browser on this phone. Send the good ones to your computer.</p><div id="rows" style="display:grid;gap:10px"></div><button id="back" class="go">Back to camera</button></div></div>
+<div id="list" class="full" hidden><div><h1>Takes</h1><p>Send or copy the good ones before you close this page. They may not be kept after that.</p><div id="rows" style="display:grid;gap:10px"></div><button id="back" class="go">Back to camera</button><button id="test">Check tracking accuracy</button></div></div>
+<div id="check" hidden><div id="ctext"></div><button id="cnext" class="go">Start</button><button id="cstop">Close</button></div></div>
 <div id="intro" class="full"><div><h1>Slash camera</h1><p>Clear some floor in a well-lit room. Hold the phone at about eye level. Sideways gives the biggest picture (turn rotation lock off), but upright works too.</p><p>The screen hides the real room, so watch your step. Tap Real room to see it.</p>
-<input id="pass" placeholder="Scene passphrase" aria-label="Scene passphrase" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"><button id="go" class="go" disabled>Loading</button><div id="err" role="alert"></div></div></div>
+<input id="pass" placeholder="Scene passphrase" aria-label="Scene passphrase" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"><button id="go" class="go" disabled>Loading</button><p id="how"></p><button id="alt" hidden>Use basic tracking instead</button><div id="err" role="alert"></div></div></div>
 <script type="module">
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
@@ -47,7 +49,8 @@ const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{re
 // ---------- scene
 const root=new T.Group();root.scale.setScalar(UNIT);root.position.copy(CENTER).multiplyScalar(-UNIT);root.updateMatrixWorld(true)
 const rootInv=root.matrixWorld.clone().invert(),sky=new T.Color('#93a3b1'),solid=[];let mixer,scene,cam,frame=1
-function dress(s){scene=s;s.background=sky;s.fog=new T.Fog(sky,14,34);s.add(new T.HemisphereLight('#ffffff','#54504a',2.4));const sun=new T.DirectionalLight('#fff0d8',2.8);sun.position.set(-4,6,-3);s.add(sun)
+let back=sky
+function dress(s){scene=s;s.background=back;s.fog=new T.Fog(sky,14,34);s.add(new T.HemisphereLight('#ffffff','#54504a',2.4));const sun=new T.DirectionalLight('#fff0d8',2.8);sun.position.set(-4,6,-3);s.add(sun)
   const g=new T.Mesh(new T.PlaneGeometry(80,80),new T.MeshStandardMaterial({color:'#6b675f',roughness:1}));g.rotation.x=-Math.PI/2;g.position.y=-.005;s.add(g);solid.push(g);const h=new T.GridHelper(40,40,'#8d887e','#7d786f');s.add(h);s.add(root)}
 function setFrame(f){frame=f;if(mixer)mixer.setTime(Math.min(Math.max(f,1),END)/FPS)}
 async function unlock(buf,phrase){const b=new Uint8Array(buf),k=await crypto.subtle.importKey('raw',new TextEncoder().encode(phrase.trim().toLowerCase().replace(/[\s-]+/g,'-')),'PBKDF2',false,['deriveKey'])
@@ -74,11 +77,23 @@ function aim(){let p=pose.p,q=pose.q,f=mm();if(watching)({p,q,mm:f}=sampleTake(w
   cam.position.copy(p);cam.quaternion.copy(q);cam.projectionMatrix=lensMatrix(f);cam.projectionMatrixInverse=cam.projectionMatrix.clone().invert()}
 const toBlender=()=>{const m=new T.Matrix4().compose(pose.p,pose.q,V(1,1,1)).premultiply(rootInv),p=V(),q=new T.Quaternion();m.decompose(p,q,V());return[p.x,p.y,p.z,q.x,q.y,q.z,q.w].map(v=>+v.toFixed(5))}
 
-// Every tracking update comes through here. A sudden leap no person could make is a tracking correction: absorb it instead of showing it.
+// Every tracking update comes through here and is used exactly as the tracker reports it. Leaps are only counted.
 let settled=false,jumps=0,seen=0,fps=60
-function track(p,q,ok,m){const n=performance.now(),dt=Math.max((n-seen)/1000,.001),d=p.clone().sub(raw.p),leap=d.length();if(seen){fps+=(1/dt-fps)*.05;if(settled&&leap>.12&&leap/Math.min(dt,.25)>5){from.add(d);jumps++}}
-  seen=n;raw.p.copy(p);raw.q.copy(q);raw.ok=ok;if(m>.1&&isFinite(m))m00=m
+function track(p,q,ok,m){const n=performance.now(),dt=Math.max((n-seen)/1000,.001),d=p.clone().sub(raw.p),leap=d.length();if(seen){fps+=(1/dt-fps)*.05;if(settled&&leap>.12&&leap/Math.min(dt,.25)>5)jumps++}
+  seen=n;raw.p.copy(p);raw.q.copy(q);raw.ok=ok;checkTick();if(m>.1&&isFinite(m))m00=m
   if(ok&&!settled&&!$('ui').hidden){settled=true;if(!take)goTo(vi)}}
+
+// ---------- accuracy check: how far off is the tracker, and does the page add anything?
+let chk=null
+const cm=v=>v<1?Math.round(v*100)+' cm':v.toFixed(2)+' m'
+function checkStage(t,b){$('ctext').textContent=t;$('cnext').textContent=b;$('cnext').hidden=!b}
+function checkOpen(){watching=null;playing=false;chk={at:0};$('list').hidden=true;$('check').hidden=false;checkStage('Part 1: holding still\nRest the phone against a wall or table so it cannot move, then tap Start.','Start');labels()}
+function checkTick(){if(!chk||chk.at!==1)return;chk.max=Math.max(chk.max,raw.p.distanceTo(chk.p));const left=6-(performance.now()-chk.t)/1000
+  if(left>0){$('ctext').textContent='Keep it still: '+Math.ceil(left);return}chk.still=chk.max;chk.at=2;checkStage('Drift while still: '+cm(chk.still)+'\n\nPart 2: walking a loop\nHold the phone at a spot you can find again, like a corner of a table. Tap Mark.','Mark')}
+$('cnext').onclick=()=>{if(chk.at===0){Object.assign(chk,{at:1,t:performance.now(),p:raw.p.clone(),max:0});$('cnext').hidden=true}
+  else if(chk.at===2){solve();Object.assign(chk,{at:3,p:raw.p.clone(),v:pose.p.clone()});checkStage('Walk a full loop around the room, bring the phone back to exactly the same spot, then tap Back.','Back')}
+  else{solve();const off=raw.p.distanceTo(chk.p),shown=pose.p.distanceTo(chk.v)/MOVE[mi];chk.at=4;checkStage('Drift while still: '+cm(chk.still)+'\nTracker missed the start by: '+cm(off)+'\nAdded by this page: '+cm(Math.abs(shown-off))+'\nTracking used: '+engine+'\n\n'+(off<.1&&chk.still<.03?'Good enough to film with.':off<.25?'Usable for short moves.':'The tracker is losing its place.'),'')}}
+$('cstop').onclick=()=>{chk=null;$('check').hidden=true;labels()};$('test').onclick=()=>checkOpen()
 
 // ---------- transport and recording
 let playing=false,take=null,takes=store.get('takes',[]),last=performance.now(),counting=0,shown=0
@@ -97,10 +112,10 @@ async function sendTake(t){const n=t.name.toLowerCase().replace(' ','-')+'-slash
   const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9000)}
 function rows(){const box=$('rows');box.replaceChildren();if(!takes.length){const p=document.createElement('p');p.textContent='No takes yet. Go back and press the red button.';box.append(p)}
   takes.slice().reverse().forEach(t=>{const d=document.createElement('div');d.className='take';const b=document.createElement('b');b.textContent=t.name;const s=document.createElement('span'),bad=t.samples.filter(x=>!x[9]).length/t.samples.length;s.textContent=((t.samples.at(-1)[0]-1)/FPS).toFixed(1)+' s, '+Math.round(t.samples[0][8])+' mm'+(bad>.02?', tracking lost for '+Math.round(bad*100)+'%':'');b.append(s);d.append(b)
-    const mk=(l,fn)=>{const x=document.createElement('button');x.textContent=l;x.onclick=fn;d.append(x);return x};mk('Watch',()=>{$('list').hidden=true;watching=t;setFrame(1);last=performance.now();playing=true;labels()});mk('Send',()=>sendTake(t));const del=mk('Delete',()=>{if(del.textContent==='Delete'){del.textContent='Sure?';return}takes=takes.filter(x=>x!==t);store.set('takes',takes);labels();rows()});box.append(d)})}
-function labels(){const s=(i,t)=>$(i).querySelector('span').textContent=t;s('view1',VIEWS[vi][0]);s('lens',LENS[li]?LENS[li]+' mm':'Natural');s('move',MOVE[mi]+'x');s('speed',SPEED[si]===1?'Normal':SPEED[si]===.5?'Half':'Quarter');s('room',peek?'Showing':'Hidden');$('takes').textContent='Takes '+takes.length;for(const i of['view1','move','speed','room','takes','scrub','play'])$(i).disabled=!!take}
+    const mk=(l,fn)=>{const x=document.createElement('button');x.textContent=l;x.onclick=fn;d.append(x);return x};mk('Watch',()=>{$('list').hidden=true;watching=t;setFrame(1);last=performance.now();playing=true;labels()});mk('Send',()=>sendTake(t));const cp=mk('Copy',async()=>{const x=JSON.stringify(t);let ok=false;try{await navigator.clipboard.writeText(x);ok=true}catch{const a=document.createElement('textarea');a.value=x;$('stage').append(a);a.select();ok=document.execCommand('copy');a.remove()}cp.textContent=ok?'Copied':'Not allowed'});const del=mk('Delete',()=>{if(del.textContent==='Delete'){del.textContent='Sure?';return}takes=takes.filter(x=>x!==t);store.set('takes',takes);labels();rows()});box.append(d)})}
+function labels(){const s=(i,t)=>$(i).querySelector('span').textContent=t;s('view1',VIEWS[vi][0]);s('lens',LENS[li]?LENS[li]+' mm':'Natural');s('move',MOVE[mi]+'x');s('speed',SPEED[si]===1?'Normal':SPEED[si]===.5?'Half':'Quarter');s('room',peek?'Showing':'Hidden');$('takes').textContent='Takes '+takes.length;for(const i of['view1','move','speed','room','takes','scrub','play'])$(i).disabled=!!take||!!chk;$('rec').disabled=!!chk}
 $('view1').onclick=()=>goTo((vi+1)%VIEWS.length);$('lens').onclick=()=>{li=(li+1)%LENS.length;labels()};$('move').onclick=()=>setMove((mi+1)%MOVE.length);$('speed').onclick=()=>{si=(si+1)%SPEED.length;labels()}
-$('room').onclick=()=>{peek=!peek;scene.background=peek?null:sky;scene.fog=peek?null:new T.Fog(sky,14,34);solid.forEach(m=>m.visible=!peek);$('gate').hidden=peek;labels()}
+$('room').onclick=()=>{peek=!peek;scene.background=peek?null:back;scene.fog=peek?null:new T.Fog(sky,14,34);solid.forEach(m=>m.visible=!peek);$('gate').hidden=peek;labels()}
 $('play').onclick=()=>{if(watching){watching=null;playing=false;setFrame(1);labels();return}if(!playing&&frame>=END)setFrame(1);last=performance.now();playing=!playing};$('rec').onclick=record;$('scrub').oninput=e=>{playing=false;setFrame(+e.target.value)}
 $('takes').onclick=()=>{playing=false;rows();$('list').hidden=false};$('back').onclick=()=>{$('list').hidden=true}
 const awake=()=>navigator.wakeLock?.request('screen').catch(()=>{});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&mixer)awake();else if(take){playing=false;finish()}})
@@ -109,12 +124,43 @@ const begin=()=>{$('intro').hidden=true;$('ui').hidden=false;layout();labels();g
 // ---------- start
 const size=()=>{const d=Math.min(devicePixelRatio||1,1.75);canvas.width=Math.round(innerWidth*d);canvas.height=Math.round(innerHeight*d);layout()};size();addEventListener('resize',size)
 const file=fetch('scene.bin').then(r=>{if(!r.ok)throw Error('scene.bin is missing. Upload it next to index.html.');return r.arrayBuffer()});file.catch(fail)
-$('pass').value=store.get('phrase','');const ready=()=>{$('go').disabled=false;$('go').textContent='Start'}
+$('pass').value=store.get('phrase','')
+let mode='',engine='',busy=false
+const wait=ms=>new Promise(r=>setTimeout(r,ms)),script=(src,data={})=>new Promise((ok,no)=>{const e=document.createElement('script');e.async=true;e.src=src;Object.assign(e.dataset,data);if(data.preloadChunks)e.crossOrigin='anonymous';e.onload=ok;e.onerror=()=>no(Error('Could not load '+new URL(src).hostname+'. Check your internet connection.'));document.head.append(e)})
+const GO={preview:'Start',xr:'Start',launch:'Open in AR viewer',basic:'Start'},HOW={preview:'Preview without tracking.',xr:"Tracking: the phone's built-in AR.",launch:"Tracking: the iPhone's built-in AR. This opens the page in a small viewer; you type the passphrase there.",basic:'Tracking: basic, from video only. Expect some drift.'}
+function setMode(m){mode=m;engine={xr:'built-in AR',basic:'basic video',preview:'none'}[m]||'';$('how').textContent=HOW[m];$('pass').hidden=m==='launch';$('alt').hidden=m!=='xr'&&m!=='launch';ready()}
+const ready=()=>{$('go').disabled=false;$('go').textContent=GO[mode]}
+const canXR=async()=>{try{return !!navigator.xr&&await navigator.xr.isSessionSupported('immersive-ar')}catch{return false}}
+async function basic(){$('go').disabled=true;$('go').textContent='Loading';$('alt').hidden=true;if(!window.XR8){const up=new Promise(r=>addEventListener('xrloaded',r,{once:true}));await script('https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1.0.0/dist/xr.js',{preloadChunks:'slam'});if(!window.XR8)await up}setMode('basic')}
+$('alt').onclick=()=>basic().catch(fail)
+async function choose(){if(preview)return setMode('preview')
+  let key='';try{const k=await fetch('key.txt',{cache:'no-store'});if(k.ok)key=(await k.text()).trim()}catch{}
+  if(key){const up=new Promise(r=>addEventListener('vlaunch-initialized',e=>r(e.detail),{once:true}));let d=null
+    try{await script('https://launchar.app/sdk/v1?key='+encodeURIComponent(key));d=await Promise.race([up,wait(8000)])}catch(e){fail(e)}
+    if(d&&d.launchRequired)return setMode('launch')
+    if(!d&&!await canXR())fail('Variant Launch did not answer. Check key.txt and that '+location.hostname+' is an authorised domain. Using basic tracking for now.')}
+  if(await canXR())return setMode('xr');await basic()}
 async function open(){const ph=$('pass').value;if(!ph.trim())throw Error('Type the passphrase first.');$('go').textContent='Unlocking';if(!mixer){await loadScene(ph);store.set('phrase',ph)}}
-let busy=false
-$('go').onclick=async()=>{if(busy)return;busy=true;$('go').disabled=true;$('err').textContent='';try{
-  if(!preview)for(const E of[window.DeviceMotionEvent,window.DeviceOrientationEvent])if(E&&E.requestPermission&&await E.requestPermission()!=='granted')throw Error('Motion access was declined. Reload the page and allow it.')
-  await open();$('go').textContent='Starting camera';preview?runPreview():runLive()}catch(e){busy=false;ready();fail(e)}}
+$('go').onclick=async()=>{if(busy)return;if(mode==='launch'){VLaunch.launch(location.href);return}
+  busy=true;$('go').disabled=true;$('alt').hidden=true;$('err').textContent='';try{
+  if(mode==='basic')for(const E of[window.DeviceMotionEvent,window.DeviceOrientationEvent])if(E&&E.requestPermission&&await E.requestPermission()!=='granted')throw Error('Motion access was declined. Reload the page and allow it.')
+  if(mode==='xr'&&!mixer){await open();GO.xr='Start camera';busy=false;ready();return}      // the AR session needs a tap of its own
+  await open();$('go').textContent='Starting camera';await(mode==='preview'?runPreview():mode==='xr'?runXR():runLive())}catch(e){busy=false;ready();fail(e)}}
+// The phone's own AR (ARKit through Variant Launch, ARCore on Android), drawn with our own film camera.
+let glr=null
+async function runXR(){const ss=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['local'],optionalFeatures:['dom-overlay'],domOverlay:{root:$('stage')}})
+  if(!glr){glr=new T.WebGLRenderer({canvas,antialias:true,alpha:true});glr.setClearColor(0,0);cam=new T.PerspectiveCamera();back=sky.clone().convertLinearToSRGB();dress(new T.Scene())}
+  const gl=glr.getContext();if(gl.makeXRCompatible)await gl.makeXRCompatible();const layer=new XRWebGLLayer(ss,gl,{alpha:true,antialias:true});ss.updateRenderState({baseLayer:layer});const space=await ss.requestReferenceSpace('local')
+  for(const e of[document.documentElement,document.body])e.classList.add('xr')
+  let rt=null,size='',first=true;settled=false;seen=0
+  ss.addEventListener('end',()=>{playing=false;if(take)finish();for(const e of[document.documentElement,document.body])e.classList.remove('xr');$('ui').hidden=true;$('intro').hidden=false;busy=false;setMode('xr')})
+  const draw=(t,fr)=>{ss.requestAnimationFrame(draw);const ps=fr.getViewerPose(space),v=ps&&ps.views[0]
+    if(v){const a=v.transform.position,o=v.transform.orientation;track(V(a.x,a.y+1.5,a.z),new T.Quaternion(o.x,o.y,o.z,o.w),!ps.emulatedPosition,v.projectionMatrix[0])
+      const b=layer.getViewport(v),k=[b.x,b.y,b.width,b.height,layer.framebufferWidth,layer.framebufferHeight].join();if(k!==size){size=k;rt=new T.WebGLRenderTarget(layer.framebufferWidth,layer.framebufferHeight,{colorSpace:T.SRGBColorSpace,depthBuffer:true});rt.isXRRenderTarget=true;rt.viewport.set(b.x,b.y,b.width,b.height)}
+      if(peek){cam.position.copy(raw.p);cam.position.z+=3;cam.quaternion.copy(raw.q);cam.projectionMatrix.fromArray(v.projectionMatrix);cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()}
+      if(first){first=false;begin()}}else raw.ok=false
+    if(!rt)return;step();glr.resetState();glr.setRenderTargetFramebuffer(rt,layer.framebuffer);glr.setRenderTarget(rt);glr.render(scene,cam)}
+  ss.requestAnimationFrame(draw)}
 function runPreview(){const r=new T.WebGLRenderer({canvas,antialias:true});cam=new T.PerspectiveCamera();dress(new T.Scene());raw.ok=true;const fit=()=>r.setSize(canvas.width,canvas.height,false);fit();addEventListener('resize',fit);begin();const t0=performance.now()
   r.setAnimationLoop(()=>{const a=(performance.now()-t0)/1500;track(V(Math.sin(a)*.35,1.5+Math.sin(a*.7)*.12,Math.cos(a)*.2).add(app.bump),new T.Quaternion().setFromEuler(new T.Euler(-.06+Math.sin(a*.9)*.04,Math.sin(a)*.09,Math.sin(a*.5)*.03,'YXZ')),true,innerWidth>innerHeight?1.54:1.54*innerHeight/innerWidth);step();r.render(scene,cam)})}
 function runLive(){let first=true
@@ -124,6 +170,6 @@ function runLive(){let first=true
     onUpdate({processCpuResult:c}){const q=c.reality;if(!q||!q.position)return;track(V(q.position.x,q.position.y,q.position.z),new T.Quaternion(q.rotation.x,q.rotation.y,q.rotation.z,q.rotation.w),q.trackingStatus==='NORMAL',q.intrinsics&&q.intrinsics[0]);if(first){first=false;begin()}step()},
     onCameraStatusChange({status:v}){if(v==='failed')fail('The camera could not start. Allow camera access for this page, then reload.')},onException(e){fail(e)}}])
   XR8.run({canvas,allowedDevices:XR8.XrConfig.device().ANY})}
-if(preview){file.then(ready);window.app={T,bump:V(),pose,info:()=>({jumps,mm:mm(),fps}),get takes(){return takes},show(t,f){watching=t;playing=false;setFrame(f)},get frame(){return frame}}}
-else{const s=document.createElement('script');s.async=true;s.crossOrigin='anonymous';s.dataset.preloadChunks='slam';s.src='https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1.0.0/dist/xr.js';s.onerror=()=>fail('The tracking engine did not load. Check your internet connection.');addEventListener('xrloaded',()=>file.then(ready),{once:true});document.head.append(s)}
+window.app={T,bump:V(),pose,raw,track,info:()=>({jumps,mm:mm(),fps,engine}),get takes(){return takes},show(t,f){watching=t;playing=false;setFrame(f)},get frame(){return frame}}
+file.then(choose).catch(fail)
 </script></body></html>
