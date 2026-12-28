@@ -21,6 +21,8 @@ button,input{font:600 15px/1 -apple-system,system-ui,sans-serif;color:var(--ink)
 #intro>div,#list>div{max-width:560px;margin:auto;display:flex;flex-direction:column;gap:14px}#intro h1,#list h1{font-size:24px;margin:0}p{margin:0;color:var(--dim)}
 #pass{font-weight:500;font-size:17px;background:#26262a;border:1px solid #55555c;border-radius:12px;min-height:48px;padding:0 14px;width:100%;-webkit-user-select:text;user-select:text}.go{background:var(--mark);color:#241700;min-height:52px}.go:disabled{opacity:.5}
 #err{color:#ff9d8f;overflow-wrap:anywhere;white-space:pre-wrap}.take{background:#232327;border-radius:14px;padding:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}.take b{flex:1 1 150px}.take span{display:block;color:var(--dim);font-weight:400;font-size:13px}.take button{background:#38383e}
+#clock{white-space:nowrap}
+@media (orientation:portrait){#left{top:calc(var(--t) + 50px);gap:4px}#right{top:auto;transform:none;left:var(--l);right:var(--r);bottom:calc(var(--b) + 64px);flex-direction:row;justify-content:space-between}#right #play,#right #takes{min-width:96px}#time{left:var(--l);right:var(--r)}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/"}}</script>
 </head><body>
@@ -30,7 +32,7 @@ button,input{font:600 15px/1 -apple-system,system-ui,sans-serif;color:var(--ink)
 <div class="col" id="right"><button id="play">Play</button><button id="rec" aria-label="Record"><i></i></button><button id="takes">Takes 0</button></div>
 <div id="time"><input id="scrub" type="range" min="1" max="110" step="0.1" value="1" aria-label="Fight position"></div><div id="count" hidden></div></div>
 <div id="list" class="full" hidden><div><h1>Takes</h1><p>Takes stay in this browser on this phone. Send the good ones to your computer.</p><div id="rows" style="display:grid;gap:10px"></div><button id="back" class="go">Back to camera</button></div></div>
-<div id="intro" class="full"><div><h1>Slash camera</h1><p>Clear some floor in a well-lit room. Turn the phone sideways, with rotation lock off, and hold it like a camera at about eye level.</p><p>The screen hides the real room, so watch your step. Tap Real room to see it.</p>
+<div id="intro" class="full"><div><h1>Slash camera</h1><p>Clear some floor in a well-lit room. Hold the phone at about eye level. Sideways gives the biggest picture (turn rotation lock off), but upright works too.</p><p>The screen hides the real room, so watch your step. Tap Real room to see it.</p>
 <input id="pass" placeholder="Scene passphrase" aria-label="Scene passphrase" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"><button id="go" class="go" disabled>Loading</button><div id="err" role="alert"></div></div></div>
 <script type="module">
 import * as T from 'three'
@@ -51,33 +53,40 @@ function setFrame(f){frame=f;if(mixer)mixer.setTime(Math.min(Math.max(f,1),END)/
 async function unlock(buf,phrase){const b=new Uint8Array(buf),k=await crypto.subtle.importKey('raw',new TextEncoder().encode(phrase.trim().toLowerCase().replace(/[\s-]+/g,'-')),'PBKDF2',false,['deriveKey'])
   const key=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:b.slice(0,16),iterations:600000},k,{name:'AES-GCM',length:256},false,['decrypt'])
   try{return await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(16,28)},key,b.slice(28))}catch{throw Error('That passphrase did not unlock the scene. Check the spelling.')}}
-async function loadScene(phrase){const g=await new GLTFLoader().parseAsync(await unlock(await file,phrase),'');g.scene.traverse(o=>{if(o.isMesh){o.frustumCulled=false;o.material.metalness=Math.min(o.material.metalness,.3)}});root.add(g.scene);mixer=new T.AnimationMixer(g.scene);for(const a of g.animations)mixer.clipAction(a).setLoop(T.LoopOnce).play();for(const a of mixer._actions)a.clampWhenFinished=true;setFrame(1)}
+async function loadScene(phrase){const g=await new GLTFLoader().parseAsync(await unlock(await file,phrase),'');g.scene.traverse(o=>{if(o.isMesh){o.frustumCulled=false;o.material.metalness=Math.min(o.material.metalness,.3)}});const sk=new Map();g.scene.traverse(o=>{if(!o.isSkinnedMesh)return;const k=o.skeleton.bones.map(b=>b.uuid).join();sk.has(k)?o.skeleton=sk.get(k):sk.set(k,o.skeleton)});root.add(g.scene);mixer=new T.AnimationMixer(g.scene);for(const a of g.animations)mixer.clipAction(a).setLoop(T.LoopOnce).play();for(const a of mixer._actions)a.clampWhenFinished=true;setFrame(1)}
 
 // ---------- virtual camera: phone pose -> scaled, repositioned scene camera
 const VIEWS=[['Wide',V(-4.2,1.5,0),V(0,0,0)],['Shoulder',V(-.75,1.75,-2.3),V(-.1,0,.9)],['Low hit',V(-1.7,.55,1.2),V(0,0,.5)],['Close',V(-1.3,1.5,-.5),V(0,0,.9)]]
-const LENS=[18,24,35,50,85],MOVE=[1,2,4,.5],SPEED=[1,.5,.25],raw={p:V(0,1.5,0),q:new T.Quaternion(),ok:false},Y=V(0,1,0)
-let vi=0,li=1,mi=0,si=0,from=V(0,1.5,0),at=V(),turn=new T.Quaternion(),peek=false,watching=null
+const LENS=[0,18,24,35,50,85],MOVE=[1,2,4,.5],SPEED=[1,.5,.25],raw={p:V(0,1.5,0),q:new T.Quaternion(),ok:false},Y=V(0,1,0)
+let m00=1.6;const mm=()=>LENS[li]||18*m00*innerWidth/gate.w     // lens 0 matches the phone's real field of view, so motion looks 1:1
+let vi=0,li=0,mi=0,si=0,from=V(0,1.5,0),at=V(),turn=new T.Quaternion(),peek=false,watching=null
 const pose={p:V(),q:new T.Quaternion()}
 const heading=q=>{const f=V(0,0,-1).applyQuaternion(q);if(Math.hypot(f.x,f.z)<.2)f.copy(V(0,1,0).applyQuaternion(q)).multiplyScalar(f.y<0?1:-1);return Math.atan2(-f.x,-f.z)}
 function solve(){pose.p.copy(raw.p).sub(from).multiplyScalar(MOVE[mi]).applyQuaternion(turn).add(at);pose.p.y=Math.max(pose.p.y,.06);pose.q.copy(turn).multiply(raw.q)}
-function goTo(i){vi=i;const[,p,l]=VIEWS[i];from.copy(raw.p);at.copy(p);turn.setFromAxisAngle(Y,Math.atan2(-(l.x-p.x),-(l.z-p.z))-heading(raw.q));solve();labels()}
+function goTo(i){vi=i;const[,p,l]=VIEWS[i];from.copy(raw.p);at.copy(p);const far=Math.min(1.5,Math.max(1,mm()/24));at.x=l.x+(p.x-l.x)*far;at.z=l.z+(p.z-l.z)*far;turn.setFromAxisAngle(Y,Math.atan2(-(l.x-p.x),-(l.z-p.z))-heading(raw.q));solve();labels()}
 function setMove(i){solve();const p=pose.p.clone();mi=i;from.copy(raw.p);at.copy(p);labels()}
 let gate={x:0,y:0,w:1,h:1}
 function layout(){const W=innerWidth,H=innerHeight,w=Math.min(W,H*16/9),h=w*9/16;gate={x:(W-w)/2,y:(H-h)/2,w,h};Object.assign($('gate').style,{left:gate.x+'px',top:gate.y+'px',width:w+'px',height:h+'px'})}
 function lensMatrix(mm){const th=18/mm,near=.02,far=200,r=near*th*innerWidth/gate.w,t=near*th*9/16*innerHeight/gate.h;return new T.Matrix4().makePerspective(-r,r,t,-t,near,far)}
 function sampleTake(k,f){const s=k.samples;let i=s.findIndex(x=>x[0]>=f);if(i<0)i=s.length-1;const b=s[i],a=s[Math.max(0,i-1)],u=b[0]>a[0]?Math.min(1,Math.max(0,(f-a[0])/(b[0]-a[0]))):1
   const m=new T.Matrix4().compose(V(a[1],a[2],a[3]).lerp(V(b[1],b[2],b[3]),u),new T.Quaternion(a[4],a[5],a[6],a[7]).slerp(new T.Quaternion(b[4],b[5],b[6],b[7]),u),V(1,1,1)).premultiply(root.matrixWorld),p=V(),q=new T.Quaternion();m.decompose(p,q,V());return{p,q,mm:b[8]}}
-function aim(){let p=pose.p,q=pose.q,mm=LENS[li];if(watching)({p,q,mm}=sampleTake(watching,frame));else if(peek)return
-  cam.position.copy(p);cam.quaternion.copy(q);cam.projectionMatrix=lensMatrix(mm);cam.projectionMatrixInverse=cam.projectionMatrix.clone().invert()}
+function aim(){let p=pose.p,q=pose.q,f=mm();if(watching)({p,q,mm:f}=sampleTake(watching,frame));else if(peek)return
+  cam.position.copy(p);cam.quaternion.copy(q);cam.projectionMatrix=lensMatrix(f);cam.projectionMatrixInverse=cam.projectionMatrix.clone().invert()}
 const toBlender=()=>{const m=new T.Matrix4().compose(pose.p,pose.q,V(1,1,1)).premultiply(rootInv),p=V(),q=new T.Quaternion();m.decompose(p,q,V());return[p.x,p.y,p.z,q.x,q.y,q.z,q.w].map(v=>+v.toFixed(5))}
+
+// Every tracking update comes through here. A sudden leap no person could make is a tracking correction: absorb it instead of showing it.
+let settled=false,jumps=0,seen=0,fps=60
+function track(p,q,ok,m){const n=performance.now(),dt=Math.max((n-seen)/1000,.001),d=p.clone().sub(raw.p),leap=d.length();if(seen){fps+=(1/dt-fps)*.05;if(settled&&leap>.12&&leap/Math.min(dt,.25)>5){from.add(d);jumps++}}
+  seen=n;raw.p.copy(p);raw.q.copy(q);raw.ok=ok;if(m>.1&&isFinite(m))m00=m
+  if(ok&&!settled&&!$('ui').hidden){settled=true;if(!take)goTo(vi)}}
 
 // ---------- transport and recording
 let playing=false,take=null,takes=store.get('takes',[]),last=performance.now(),counting=0,shown=0
 function step(){const n=performance.now(),dt=Math.min((n-last)/1000,.1);last=n
   if(playing){let f=frame+dt*FPS*(watching?1:SPEED[si]);const stop=take?END+TAIL:watching?watching.samples.at(-1)[0]:END;if(f>=stop){f=stop;setFrame(f);if(take)sample();playing=false;take?finish():watching?(watching=null,labels()):0}else setFrame(f)}
   solve();if(take&&playing)sample();aim();document.body.classList.toggle('lost',!raw.ok&&!watching)
-  if(n-shown>100){shown=n;if(!playing||document.activeElement!==$('scrub'))$('scrub').value=frame;$('clock').textContent=(take?'REC  ':'')+(frame/FPS).toFixed(1)+' s';$('state').textContent=watching?'Watching '+watching.name:raw.ok?'Ready':'Finding the room: move slowly side to side';$('play').textContent=watching?'Stop':playing?'Pause':'Play'}}
-function sample(){const s=take.samples;if(!s.length||frame-s.at(-1)[0]>1e-4)s.push([+frame.toFixed(3),...toBlender(),LENS[li],raw.ok?1:0])}
+  if(n-shown>100){shown=n;if(!playing||document.activeElement!==$('scrub'))$('scrub').value=frame;$('clock').textContent=(take?'REC  ':'')+(frame/FPS).toFixed(1)+' s   '+Math.round(fps)+' fps   '+raw.p.distanceTo(from).toFixed(1)+' m'+(jumps?'   jumps '+jumps:'');$('state').textContent=watching?'Watching '+watching.name:raw.ok?'Ready':'Finding the room: move slowly side to side';$('play').textContent=watching?'Stop':playing?'Pause':'Play'}}
+function sample(){const s=take.samples;if(!s.length||frame-s.at(-1)[0]>1e-4)s.push([+frame.toFixed(3),...toBlender(),+mm().toFixed(2),raw.ok?1:0])}
 async function record(){if(take){playing=false;finish();return}if(counting){counting=0;$('count').hidden=true;return}
   watching=null;playing=false;setFrame(1);const id=counting=Date.now();$('count').hidden=false
   for(const c of[3,2,1]){$('count').textContent=c;await new Promise(r=>setTimeout(r,800));if(counting!==id)return}
@@ -87,9 +96,9 @@ async function sendTake(t){const n=t.name.toLowerCase().replace(' ','-')+'-slash
   try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){if(e.name==='AbortError')return}
   const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9000)}
 function rows(){const box=$('rows');box.replaceChildren();if(!takes.length){const p=document.createElement('p');p.textContent='No takes yet. Go back and press the red button.';box.append(p)}
-  takes.slice().reverse().forEach(t=>{const d=document.createElement('div');d.className='take';const b=document.createElement('b');b.textContent=t.name;const s=document.createElement('span'),bad=t.samples.filter(x=>!x[9]).length/t.samples.length;s.textContent=((t.samples.at(-1)[0]-1)/FPS).toFixed(1)+' s, '+t.samples[0][8]+' mm'+(bad>.02?', tracking lost for '+Math.round(bad*100)+'%':'');b.append(s);d.append(b)
+  takes.slice().reverse().forEach(t=>{const d=document.createElement('div');d.className='take';const b=document.createElement('b');b.textContent=t.name;const s=document.createElement('span'),bad=t.samples.filter(x=>!x[9]).length/t.samples.length;s.textContent=((t.samples.at(-1)[0]-1)/FPS).toFixed(1)+' s, '+Math.round(t.samples[0][8])+' mm'+(bad>.02?', tracking lost for '+Math.round(bad*100)+'%':'');b.append(s);d.append(b)
     const mk=(l,fn)=>{const x=document.createElement('button');x.textContent=l;x.onclick=fn;d.append(x);return x};mk('Watch',()=>{$('list').hidden=true;watching=t;setFrame(1);last=performance.now();playing=true;labels()});mk('Send',()=>sendTake(t));const del=mk('Delete',()=>{if(del.textContent==='Delete'){del.textContent='Sure?';return}takes=takes.filter(x=>x!==t);store.set('takes',takes);labels();rows()});box.append(d)})}
-function labels(){const s=(i,t)=>$(i).querySelector('span').textContent=t;s('view1',VIEWS[vi][0]);s('lens',LENS[li]+' mm');s('move',MOVE[mi]+'x');s('speed',SPEED[si]===1?'Normal':SPEED[si]===.5?'Half':'Quarter');s('room',peek?'Showing':'Hidden');$('takes').textContent='Takes '+takes.length;for(const i of['view1','move','speed','room','takes','scrub','play'])$(i).disabled=!!take}
+function labels(){const s=(i,t)=>$(i).querySelector('span').textContent=t;s('view1',VIEWS[vi][0]);s('lens',LENS[li]?LENS[li]+' mm':'Natural');s('move',MOVE[mi]+'x');s('speed',SPEED[si]===1?'Normal':SPEED[si]===.5?'Half':'Quarter');s('room',peek?'Showing':'Hidden');$('takes').textContent='Takes '+takes.length;for(const i of['view1','move','speed','room','takes','scrub','play'])$(i).disabled=!!take}
 $('view1').onclick=()=>goTo((vi+1)%VIEWS.length);$('lens').onclick=()=>{li=(li+1)%LENS.length;labels()};$('move').onclick=()=>setMove((mi+1)%MOVE.length);$('speed').onclick=()=>{si=(si+1)%SPEED.length;labels()}
 $('room').onclick=()=>{peek=!peek;scene.background=peek?null:sky;scene.fog=peek?null:new T.Fog(sky,14,34);solid.forEach(m=>m.visible=!peek);$('gate').hidden=peek;labels()}
 $('play').onclick=()=>{if(watching){watching=null;playing=false;setFrame(1);labels();return}if(!playing&&frame>=END)setFrame(1);last=performance.now();playing=!playing};$('rec').onclick=record;$('scrub').oninput=e=>{playing=false;setFrame(+e.target.value)}
@@ -98,7 +107,7 @@ const awake=()=>navigator.wakeLock?.request('screen').catch(()=>{});document.add
 const begin=()=>{$('intro').hidden=true;$('ui').hidden=false;layout();labels();goTo(0);awake()}
 
 // ---------- start
-const size=()=>{const d=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(innerWidth*d);canvas.height=Math.round(innerHeight*d);layout()};size();addEventListener('resize',size)
+const size=()=>{const d=Math.min(devicePixelRatio||1,1.75);canvas.width=Math.round(innerWidth*d);canvas.height=Math.round(innerHeight*d);layout()};size();addEventListener('resize',size)
 const file=fetch('scene.bin').then(r=>{if(!r.ok)throw Error('scene.bin is missing. Upload it next to index.html.');return r.arrayBuffer()});file.catch(fail)
 $('pass').value=store.get('phrase','');const ready=()=>{$('go').disabled=false;$('go').textContent='Start'}
 async function open(){const ph=$('pass').value;if(!ph.trim())throw Error('Type the passphrase first.');$('go').textContent='Unlocking';if(!mixer){await loadScene(ph);store.set('phrase',ph)}}
@@ -107,14 +116,14 @@ $('go').onclick=async()=>{if(busy)return;busy=true;$('go').disabled=true;$('err'
   if(!preview)for(const E of[window.DeviceMotionEvent,window.DeviceOrientationEvent])if(E&&E.requestPermission&&await E.requestPermission()!=='granted')throw Error('Motion access was declined. Reload the page and allow it.')
   await open();$('go').textContent='Starting camera';preview?runPreview():runLive()}catch(e){busy=false;ready();fail(e)}}
 function runPreview(){const r=new T.WebGLRenderer({canvas,antialias:true});cam=new T.PerspectiveCamera();dress(new T.Scene());raw.ok=true;const fit=()=>r.setSize(canvas.width,canvas.height,false);fit();addEventListener('resize',fit);begin();const t0=performance.now()
-  r.setAnimationLoop(()=>{const a=(performance.now()-t0)/1500;raw.p.set(Math.sin(a)*.35,1.5+Math.sin(a*.7)*.12,Math.cos(a)*.2);raw.q.setFromEuler(new T.Euler(-.06+Math.sin(a*.9)*.04,Math.sin(a)*.09,Math.sin(a*.5)*.03,'YXZ'));step();r.render(scene,cam)})}
+  r.setAnimationLoop(()=>{const a=(performance.now()-t0)/1500;track(V(Math.sin(a)*.35,1.5+Math.sin(a*.7)*.12,Math.cos(a)*.2).add(app.bump),new T.Quaternion().setFromEuler(new T.Euler(-.06+Math.sin(a*.9)*.04,Math.sin(a)*.09,Math.sin(a*.5)*.03,'YXZ')),true,innerWidth>innerHeight?1.54:1.54*innerHeight/innerWidth);step();r.render(scene,cam)})}
 function runLive(){let first=true
   XR8.XrController.configure({disableWorldTracking:false,scale:'responsive'})
   XR8.addCameraPipelineModules([XR8.GlTextureRenderer.pipelineModule(),XR8.Threejs.pipelineModule(),XR8.XrController.pipelineModule(),{name:'slashcam',
     onStart(){const x=XR8.Threejs.xrScene();cam=x.camera;dress(x.scene);cam.position.set(0,1.5,0);XR8.XrController.updateCameraProjectionMatrix({origin:cam.position,facing:cam.quaternion})},
-    onUpdate({processCpuResult:c}){const q=c.reality;if(!q||!q.position)return;raw.p.set(q.position.x,q.position.y,q.position.z);raw.q.set(q.rotation.x,q.rotation.y,q.rotation.z,q.rotation.w);raw.ok=q.trackingStatus==='NORMAL';if(first){first=false;begin()}step()},
+    onUpdate({processCpuResult:c}){const q=c.reality;if(!q||!q.position)return;track(V(q.position.x,q.position.y,q.position.z),new T.Quaternion(q.rotation.x,q.rotation.y,q.rotation.z,q.rotation.w),q.trackingStatus==='NORMAL',q.intrinsics&&q.intrinsics[0]);if(first){first=false;begin()}step()},
     onCameraStatusChange({status:v}){if(v==='failed')fail('The camera could not start. Allow camera access for this page, then reload.')},onException(e){fail(e)}}])
   XR8.run({canvas,allowedDevices:XR8.XrConfig.device().ANY})}
-if(preview){file.then(ready);window.app={T,get takes(){return takes},show(t,f){watching=t;playing=false;setFrame(f)},get frame(){return frame}}}
+if(preview){file.then(ready);window.app={T,bump:V(),pose,info:()=>({jumps,mm:mm(),fps}),get takes(){return takes},show(t,f){watching=t;playing=false;setFrame(f)},get frame(){return frame}}}
 else{const s=document.createElement('script');s.async=true;s.crossOrigin='anonymous';s.dataset.preloadChunks='slam';s.src='https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1.0.0/dist/xr.js';s.onerror=()=>fail('The tracking engine did not load. Check your internet connection.');addEventListener('xrloaded',()=>file.then(ready),{once:true});document.head.append(s)}
 </script></body></html>
